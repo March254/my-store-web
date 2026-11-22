@@ -117,9 +117,10 @@ export default function AdminSettingsPage() {
     if (data) setLogs(data);
   };
 
-  // ตัวกรองรายชื่อผู้ใช้
+  // ตัวกรองรายชื่อผู้ใช้ (ค้นหาได้ทั้งอีเมล และ ชื่อ-นามสกุล)
   const filteredUsers = usersList.filter(u =>
-    (u.email || "").toLowerCase().includes(userSearch.toLowerCase())
+    (u.email || "").toLowerCase().includes(userSearch.toLowerCase()) ||
+    (u.user_metadata?.full_name || "").toLowerCase().includes(userSearch.toLowerCase())
   );
 
   // ตัวกรองประวัติ (กรองทั้งชื่อ/อุปกรณ์ และ วัน/เดือน/ปี)
@@ -493,14 +494,14 @@ export default function AdminSettingsPage() {
           </div>
         )}
 
-        {/* ==================== TAB 2: จัดการรายชื่อผู้ใช้ ==================== */}
+{/* ==================== TAB 2: จัดการรายชื่อผู้ใช้ ==================== */}
         {activeTab === "users" && (
           <div className="bg-white rounded-[2rem] border border-slate-100 shadow-sm p-6">
             <div className="flex flex-col sm:flex-row justify-between items-center gap-4 mb-6">
               <h2 className="text-sm font-black uppercase text-slate-800">รายชื่อผู้ใช้งานทั้งหมดในระบบ</h2>
               <input
                 type="text"
-                placeholder="ค้นหาอีเมลผู้ใช้..."
+                placeholder="ค้นหาชื่อ หรือ อีเมลผู้ใช้..."
                 value={userSearch}
                 onChange={(e) => setUserSearch(e.target.value)}
                 className="w-full sm:w-72 p-3 bg-slate-50 border border-slate-200 rounded-xl text-xs font-bold outline-none focus:border-blue-500"
@@ -510,18 +511,34 @@ export default function AdminSettingsPage() {
             <div className="divide-y divide-slate-100">
               {filteredUsers.map((u) => {
                 const isSelfAdmin = ADMIN_EMAILS.map(e => e.toLowerCase()).includes((u.email || "").toLowerCase());
+                const userFullName = u.user_metadata?.full_name;
+                const userYear = u.user_metadata?.student_year;
+                const userRoom = u.user_metadata?.student_room;
+
                 return (
                   <div key={u.id} className="py-4 flex items-center justify-between gap-4">
                     <div>
-                      <p className="font-black text-sm text-slate-800">
-                        {u.email}{" "}
+                      <div className="flex items-center gap-2 flex-wrap">
+                        <p className="font-black text-sm text-slate-800">
+                          {userFullName ? (
+                            <span>👤 {userFullName}</span>
+                          ) : (
+                            <span className="text-slate-400 italic font-bold">ยังไม่ระบุชื่อ-นามสกุล</span>
+                          )}
+                        </p>
+                        {(userYear || userRoom) && (
+                          <span className="bg-slate-100 text-slate-600 text-[10px] font-bold px-2 py-0.5 rounded-md">
+                            {userYear ? `ชั้นปี ${userYear}` : ""} {userRoom ? `ห้อง ${userRoom}` : ""}
+                          </span>
+                        )}
                         {isSelfAdmin && (
-                          <span className="ml-2 bg-blue-100 text-blue-700 text-[9px] px-2 py-0.5 rounded-full uppercase">
+                          <span className="bg-blue-100 text-blue-700 text-[9px] font-black px-2 py-0.5 rounded-full uppercase">
                             Admin
                           </span>
                         )}
-                      </p>
-                      <p className="text-[10px] font-bold text-slate-400">
+                      </div>
+                      <p className="text-xs font-bold text-blue-600 mt-0.5">{u.email}</p>
+                      <p className="text-[10px] font-bold text-slate-400 mt-0.5">
                         สร้างเมื่อ: {new Date(u.created_at).toLocaleDateString("th-TH")}
                       </p>
                     </div>
