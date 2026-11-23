@@ -22,6 +22,7 @@ export default function Home() {
   const [loading, setLoading] = useState(true);
   const [isAdmin, setIsAdmin] = useState(false);
   const [groupedRequests, setGroupedRequests] = useState({}); 
+  const [damagedInputs, setDamagedInputs] = useState({}); // เก็บข้อมูลของเสีย { [reqId]: { count: 0, reason: "" } }
   const [myPendingRequests, setMyPendingRequests] = useState([]);
   const [myItems, setMyItems] = useState([]);
   const [history, setHistory] = useState([]); 
@@ -33,33 +34,33 @@ export default function Home() {
   const ADMIN_EMAILS = ["admin@email.com", "your-email@email.com"]; 
 
   useEffect(() => {
-  const checkUser = async () => {
-    const { data: { user } } = await supabase.auth.getUser();
-    if (!user) {
-      router.push('/login');
-    } else {
-      setUser(user);
-      setBorrower(user.email);
-      setFullName(user.user_metadata?.full_name || "");
-      setStudentYear(user.user_metadata?.student_year || "");
-      setStudentRoom(user.user_metadata?.student_room || "");
-      const adminStatus = ADMIN_EMAILS.map(e => e.toLowerCase()).includes(user.email.toLowerCase());
-      setIsAdmin(adminStatus);
-      fetchData(user.email, adminStatus);
-    }
-  };
-  checkUser();
-}, []);
+    const checkUser = async () => {
+      const { data: { user } } = await supabase.auth.getUser();
+      if (!user) {
+        router.push('/login');
+      } else {
+        setUser(user);
+        setBorrower(user.email);
+        setFullName(user.user_metadata?.full_name || "");
+        setStudentYear(user.user_metadata?.student_year || "");
+        setStudentRoom(user.user_metadata?.student_room || "");
+        const adminStatus = ADMIN_EMAILS.map(e => e.toLowerCase()).includes(user.email.toLowerCase()) || user.user_metadata?.role === 'admin';
+        setIsAdmin(adminStatus);
+        fetchData(user.email, adminStatus);
+      }
+    };
+    checkUser();
+  }, []);
 
-useEffect(() => {
-  if (!user) return;
-  const interval = setInterval(() => {
-    fetchData(user.email, isAdmin);
-  }, 10000);
-  return () => clearInterval(interval);
-}, [user?.email, isAdmin]);
+  useEffect(() => {
+    if (!user) return;
+    const interval = setInterval(() => {
+      fetchData(user.email, isAdmin);
+    }, 10000);
+    return () => clearInterval(interval);
+  }, [user?.email, isAdmin]);
 
-const handleSaveFullName = async () => {
+  const handleSaveFullName = async () => {
     if (!fullName.trim()) return alert("กรุณากรอกชื่อ-นามสกุล");
     const { data, error } = await supabase.auth.updateUser({
       data: { 
@@ -110,10 +111,11 @@ const handleSaveFullName = async () => {
     const { data } = await supabase.from('transaction_logs').select('*').ilike('borrower_name', `%${email}%`).order('created_at', { ascending: true });
     if (data) {
       const summary = data.reduce((acc, log) => {
-        if (!acc[log.product_name]) acc[log.product_name] = { qty: 0, return_date: null };
-        acc[log.product_name].qty += (log.type === 'withdraw' ? log.amount : -log.amount);
+        const baseName = log.product_name.replace(/\s*\(ชำรุด:.*\)$/, "");
+        if (!acc[baseName]) acc[baseName] = { qty: 0, return_date: null };
+        acc[baseName].qty += (log.type === 'withdraw' ? log.amount : -log.amount);
         if (log.type === 'withdraw' && log.return_date) {
-          acc[log.product_name].return_date = log.return_date;
+          acc[baseName].return_date = log.return_date;
         }
         return acc;
       }, {});
@@ -150,27 +152,94 @@ const handleSaveFullName = async () => {
     fetchProducts();
   };
 
+  // ฟังก์ชันอัปเดตข้อมูลของเสียในหน้า Approve
+  const handleDamagedChange = (reqId, field, value, maxAmount) => {
+    setDamagedInputs(prev => {
+      const current = prev[reqId] || { count: 0, reason: "" };
+      let updated = { ...current, [field]: value };
+      if (field === 'count') {
+        let num = parseInt(value);
+        if (isNaN(num) || num < 0) num = 0;
+        if (num > maxAmount) num = maxAmount;
+        updated.count = num;
+      }
+      return { ...prev, [reqId]: updated };
+    });
+  };
+
   const handleDecideGroup = async (groupId, decision) => {
     const requests = groupedRequests[groupId];
+
+    if (decision === 'approved') {
+      for (const req of requests) {
+        if (req.type === 'return') {
+          const dmg = damagedInputs[req.id] || { count: 0, reason: "" };
+          if (dmg.count > 0 && !dmg.reason.trim()) {
+            return alert(`กรุณาระบุสาเหตุที่เสียของ "${req.product_name}" ก่อนกดอนุมัติ`);
+          }
+        }
+      }
+    }
+
     try {
       for (const req of requests) {
         if (decision === 'approved') {
           const item = products.find(p => p.id == req.product_id);
-          const newStock = req.type === 'withdraw' ? item.stock - req.amount : item.stock + req.amount;
-          await supabase.from('products').update({ stock: newStock }).eq('id', req.product_id);
-          await supabase.from('transaction_logs').insert([{
-            product_id: req.product_id, 
-            product_name: req.product_name,
-            amount: req.amount, 
-            borrower_name: req.borrower_name, 
-            type: req.type,
-            return_date: req.return_date || null
-          }]);
+
+          if (req.type === 'withdraw') {
+            const newStock = item.stock - req.amount;
+            await supabase.from('products').update({ stock: newStock }).eq('id', req.product_id);
+            await supabase.from('transaction_logs').insert([{
+              product_id: req.product_id, 
+              product_name: req.product_name,
+              amount: req.amount, 
+              borrower_name: req.borrower_name, 
+              type: 'withdraw',
+              return_date: req.return_date || null
+            }]);
+          } else {
+            const dmg = damagedInputs[req.id] || { count: 0, reason: "" };
+            const damagedCount = dmg.count || 0;
+            const goodCount = req.amount - damagedCount;
+
+            if (goodCount > 0) {
+              const newStock = item.stock + goodCount;
+              await supabase.from('products').update({ stock: newStock }).eq('id', req.product_id);
+              await supabase.from('transaction_logs').insert([{
+                product_id: req.product_id, 
+                product_name: req.product_name,
+                amount: goodCount, 
+                borrower_name: req.borrower_name, 
+                type: 'return',
+                return_date: null
+              }]);
+            }
+
+            if (damagedCount > 0) {
+              await supabase.from('transaction_logs').insert([{
+                product_id: req.product_id, 
+                product_name: `${req.product_name} (ชำรุด: ${dmg.reason.trim()})`,
+                amount: damagedCount, 
+                borrower_name: req.borrower_name, 
+                type: 'damaged',
+                return_date: null
+              }]);
+            }
+          }
         }
         await supabase.from('borrow_requests').update({ status: decision }).eq('id', req.id);
       }
+
+      setDamagedInputs(prev => {
+        const next = { ...prev };
+        requests.forEach(r => delete next[r.id]);
+        return next;
+      });
+
       fetchData(user.email, isAdmin);
-    } catch (e) { alert("Error saving transaction"); }
+    } catch (e) { 
+      alert("Error saving transaction"); 
+    }
   };
 
   const updateCart = (itemId, amount, isDirect = false) => {
@@ -262,7 +331,6 @@ const handleSaveFullName = async () => {
                   <p className="text-[10px] font-black uppercase text-blue-600 tracking-widest leading-tight">{isAdmin ? 'ADMIN PANEL' : 'USER DASHBOARD'}</p>
                   <p className="text-[9px] font-bold text-slate-400 truncate max-w-[150px]">{user?.email}</p>
                   
-                  {/* <--- วางโค้ดส่วนนี้ต่อจากบรรทัดที่ 238 */}
                   {!isAdmin && (
                     <div className="mt-1 flex items-center gap-1.5">
                       {isEditingName ? (
@@ -302,8 +370,8 @@ const handleSaveFullName = async () => {
                     </div>
                   )}
                 </div>
-                </div>
               </div>
+            </div>
             <div className="flex gap-2">
               {isAdmin && (
                 <>
@@ -311,20 +379,14 @@ const handleSaveFullName = async () => {
                     onClick={() => router.push('/admin')} 
                     className="bg-emerald-600 text-white px-4 py-2.5 rounded-xl text-[10px] font-black transition-all shadow-md active:scale-95"
                   >
-                    IMPORT EXCEL
-                  </button>
-                  <button
-                    onClick={() => router.push('/admin/damaged')}
-                    className="bg-red-600 text-white px-4 py-2.5 rounded-xl text-[10px] font-black transition-all shadow-md active:scale-95"
-                  >
-                    REPORT DAMAGED
+                    IMPORT USERS
                   </button>
                   <button onClick={() => setShowAdminHistory(true)} className="bg-slate-900 text-white px-4 py-2.5 rounded-xl text-[10px] font-black transition-all">ALL HISTORY</button>
                   <button
                     onClick={() => router.push('/admin/settings')}
                     className="bg-blue-600 text-white px-4 py-2.5 rounded-xl text-[10px] font-black transition-all shadow-md active:scale-95"
                   >
-                    SETTINGS
+                    MANAGE SYSTEM
                   </button>
                 </>
               )}
@@ -363,7 +425,7 @@ const handleSaveFullName = async () => {
                   {filteredAllHistory.map((log) => (
                     <div key={log.id} className="grid grid-cols-12 gap-4 px-4 py-4 rounded-xl border border-slate-50 hover:bg-slate-50 transition-all items-center text-xs">
                       <div className="col-span-3 font-bold text-slate-500 truncate">{log.borrower_name}</div>
-                      <div className="col-span-4 font-black text-slate-800 uppercase truncate">
+                      <div className="col-span-4 font-black text-slate-800 uppercase">
                         {log.product_name}
                         {log.return_date && (
                           <span className="block text-[9px] font-bold text-amber-600 mt-0.5">
@@ -413,8 +475,8 @@ const handleSaveFullName = async () => {
                         )}
                       </div>
                       <div className="flex items-center gap-4">
-                        <span className={`text-[10px] font-black px-3 py-1 rounded-full uppercase ${log.type === 'withdraw' ? 'bg-amber-100 text-amber-600' : 'bg-blue-100 text-blue-600'}`}>
-                          {log.type === 'withdraw' ? 'เบิกของ' : 'คืนของ'}
+                        <span className={`text-[10px] font-black px-3 py-1 rounded-full uppercase ${log.type === 'withdraw' ? 'bg-amber-100 text-amber-600' : log.type === 'damaged' ? 'bg-red-100 text-red-600' : 'bg-blue-100 text-blue-600'}`}>
+                          {log.type === 'withdraw' ? 'เบิกของ' : log.type === 'damaged' ? 'ชำรุด' : 'คืนของ'}
                         </span>
                         <span className="font-black text-lg text-slate-700">x{log.amount}</span>
                       </div>
@@ -429,34 +491,85 @@ const handleSaveFullName = async () => {
           {isAdmin && Object.keys(groupedRequests).length > 0 && (
             <div className="mb-10">
               <h2 className="text-sm font-black mb-4 uppercase text-blue-600">🔔 Pending Requests ({Object.keys(groupedRequests).length})</h2>
-              <div className="max-h-[500px] overflow-y-auto pr-2 space-y-6">
-                {Object.entries(groupedRequests).map(([groupId, items]) => (
-                  <div key={groupId} className="bg-white border-l-8 border-l-blue-600 p-8 rounded-[2.5rem] shadow-xl border border-slate-100">
-                    <div className="flex justify-between items-center mb-6">
-                      <div>
-                        <h3 className="font-black text-slate-800 uppercase text-lg tracking-tighter">Order #{groupId.slice(-5)}</h3>
-                        <p className="text-[10px] font-black text-slate-400 uppercase tracking-widest">{items[0].borrower_name}</p>
-                        {items[0].return_date && (
-                          <p className="text-[10px] font-black text-amber-600 mt-1">
-                            📅 กำหนดคืน: {new Date(items[0].return_date).toLocaleString('th-TH', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' })}
-                          </p>
-                        )}
-                      </div>
-                      <div className="flex gap-2">
-                        <button onClick={() => handleDecideGroup(groupId, 'approved')} className="bg-blue-600 text-white px-6 py-3 rounded-xl text-[10px] font-black shadow-lg active:scale-95 transition-all">APPROVE</button>
-                        <button onClick={() => handleDecideGroup(groupId, 'rejected')} className="bg-white text-red-500 border border-red-50 px-6 py-3 rounded-xl text-[10px] font-black active:scale-95 transition-all">REJECT</button>
-                      </div>
-                    </div>
-                    <div className="space-y-2 border-t pt-4">
-                      {items.map(item => (
-                        <div key={item.id} className="flex justify-between text-sm font-bold text-slate-600 bg-slate-50 p-3 rounded-xl">
-                          <span>{item.product_name}</span>
-                          <span className="text-blue-600 font-black">x{item.amount}</span>
+              <div className="max-h-[550px] overflow-y-auto pr-2 space-y-6">
+                {Object.entries(groupedRequests).map(([groupId, items]) => {
+                  const isReturnGroup = items[0]?.type === 'return';
+                  return (
+                    <div key={groupId} className={`bg-white border-l-8 ${isReturnGroup ? 'border-l-emerald-500' : 'border-l-blue-600'} p-8 rounded-[2.5rem] shadow-xl border border-slate-100`}>
+                      <div className="flex justify-between items-center mb-6">
+                        <div>
+                          <div className="flex items-center gap-2">
+                            <h3 className="font-black text-slate-800 uppercase text-lg tracking-tighter">Order #{groupId.slice(-5)}</h3>
+                            <span className={`text-[9px] font-black px-2.5 py-1 rounded-full uppercase ${isReturnGroup ? 'bg-emerald-100 text-emerald-700' : 'bg-amber-100 text-amber-700'}`}>
+                              {isReturnGroup ? 'คำขอคืนของ' : 'คำขอเบิกของ'}
+                            </span>
+                          </div>
+                          <p className="text-[10px] font-black text-slate-400 uppercase tracking-widest mt-1">{items[0].borrower_name}</p>
+                          {items[0].return_date && (
+                            <p className="text-[10px] font-black text-amber-600 mt-1">
+                              📅 กำหนดคืน: {new Date(items[0].return_date).toLocaleString('th-TH', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' })}
+                            </p>
+                          )}
                         </div>
-                      ))}
+                        <div className="flex gap-2">
+                          <button onClick={() => handleDecideGroup(groupId, 'approved')} className="bg-blue-600 text-white px-6 py-3 rounded-xl text-[10px] font-black shadow-lg active:scale-95 transition-all">APPROVE</button>
+                          <button onClick={() => handleDecideGroup(groupId, 'rejected')} className="bg-white text-red-500 border border-red-50 px-6 py-3 rounded-xl text-[10px] font-black active:scale-95 transition-all">REJECT</button>
+                        </div>
+                      </div>
+
+                      <div className="space-y-3 border-t pt-4">
+                        {items.map(item => {
+                          const dmg = damagedInputs[item.id] || { count: 0, reason: "" };
+                          return (
+                            <div key={item.id} className="bg-slate-50 p-3.5 rounded-2xl border border-slate-100">
+                              <div className="flex justify-between items-center text-sm font-bold text-slate-700">
+                                <span>{item.product_name}</span>
+                                <span className="text-blue-600 font-black">x{item.amount}</span>
+                              </div>
+
+                              {/* ส่วนระบุของชำรุด (แสดงเฉพาะรายการคืนของ) */}
+                              {item.type === 'return' && (
+                                <div className="mt-2.5 pt-2.5 border-t border-slate-200/70 flex flex-col gap-2">
+                                  <div className="flex items-center justify-between">
+                                    <label className="text-[11px] font-bold text-red-600 flex items-center gap-1.5">
+                                      <span>⚠️ จำนวนที่ชำรุด/เสีย (จากทั้งหมด {item.amount} ชิ้น):</span>
+                                    </label>
+                                    <div className="flex items-center gap-1.5">
+                                      <input
+                                        type="number"
+                                        min="0"
+                                        max={item.amount}
+                                        value={dmg.count}
+                                        onChange={(e) => handleDamagedChange(item.id, 'count', e.target.value, item.amount)}
+                                        className="w-16 px-2 py-1 text-center text-xs font-black bg-white border border-red-200 rounded-lg text-red-600 outline-none focus:ring-2 focus:ring-red-300"
+                                      />
+                                      <span className="text-[10px] font-bold text-slate-400">ชิ้น</span>
+                                    </div>
+                                  </div>
+
+                                  {dmg.count > 0 && (
+                                    <div className="bg-red-50/80 p-2.5 rounded-xl border border-red-200">
+                                      <input
+                                        type="text"
+                                        placeholder="ระบุสาเหตุที่เสีย / อาการชำรุด (เช่น สายขาด, เปิดไม่ติด, แตกหัก) *"
+                                        value={dmg.reason}
+                                        onChange={(e) => handleDamagedChange(item.id, 'reason', e.target.value, item.amount)}
+                                        className="w-full px-3 py-2 text-xs font-bold bg-white border border-red-200 rounded-lg text-slate-800 outline-none focus:ring-2 focus:ring-red-400"
+                                      />
+                                      <p className="text-[10px] font-bold text-slate-500 mt-1.5">
+                                        * คืนเข้าสต็อกปกติ <span className="text-emerald-600 font-black">{item.amount - dmg.count} ชิ้น</span> | บันทึกเป็นของชำรุด <span className="text-red-600 font-black">{dmg.count} ชิ้น</span> (ไม่บวกเข้าสต็อก)
+                                      </p>
+                                    </div>
+                                  )}
+                                </div>
+                              )}
+                            </div>
+                          );
+                        })}
+                      </div>
                     </div>
-                  </div>
-                ))}
+                  );
+                })}
               </div>
             </div>
           )}
@@ -559,6 +672,7 @@ const handleSaveFullName = async () => {
           })}
           {Object.keys(cart).length === 0 && <p className="text-center text-slate-300 font-bold py-10 italic text-sm uppercase">Cart is Empty</p>}
         </div>
+
         {/* ช่องกรอกชั้นปี และ ห้องที่นำไปใช้ (แสดงเฉพาะ User ตอนเบิกของ) */}
         {!isAdmin && mode === 'withdraw' && Object.keys(cart).length > 0 && (
           <div className="mt-4 bg-blue-50/70 p-4 rounded-2xl border border-blue-200/80 grid grid-cols-2 gap-2.5">
@@ -588,6 +702,7 @@ const handleSaveFullName = async () => {
             </div>
           </div>
         )}
+
         {/* ช่องกำหนดวันเวลาคืน (แสดงเฉพาะตอนเบิกของและมีของในตะกร้า) */}
         {mode === 'withdraw' && Object.keys(cart).length > 0 && (
           <div className="mt-6 bg-amber-50/70 p-4 rounded-2xl border border-amber-200/80">
