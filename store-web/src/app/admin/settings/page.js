@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 
 export default function AdminSettingsPage() {
   const router = useRouter();
-  const [activeTab, setActiveTab] = useState("products"); // products | stock_in | requests | stock_date | class_history | users | admins | history
+  const [activeTab, setActiveTab] = useState("products"); // products | stock_in | requests | users | admins | reports | history
   const [loading, setLoading] = useState(true);
   const [currentUserEmail, setCurrentUserEmail] = useState("");
 
@@ -34,7 +34,7 @@ export default function AdminSettingsPage() {
   const [stockInSearch, setStockInSearch] = useState("");
   const [stockInMonthFilter, setStockInMonthFilter] = useState("");
   const [newStockIn, setNewStockIn] = useState({
-    product_id: "", // เลือกจากอุปกรณ์เดิม หรือ "__NEW__"
+    product_id: "",
     new_product_name: "",
     new_product_category: "",
     custom_new_category: "",
@@ -239,7 +239,6 @@ export default function AdminSettingsPage() {
     let targetCategory = "ทั่วไป";
 
     if (newStockIn.product_id === "__NEW__") {
-      // กรณีเพิ่มอุปกรณ์ใหม่เข้าคลังพร้อมรับเข้า
       if (!newStockIn.new_product_name.trim()) return alert("กรุณากรอกชื่ออุปกรณ์ใหม่");
       const finalCat =
         newStockIn.new_product_category === "__OTHER__"
@@ -263,7 +262,6 @@ export default function AdminSettingsPage() {
       targetProductName = insertedProd.name;
       targetCategory = insertedProd.category;
     } else {
-      // กรณีรับเข้าอุปกรณ์ที่มีอยู่แล้วในระบบ -> บวกสต็อกเพิ่ม
       if (!newStockIn.product_id) return alert("กรุณาเลือกอุปกรณ์ที่รับเข้า");
       const existingProd = products.find(p => String(p.id) === String(newStockIn.product_id));
       if (!existingProd) return alert("ไม่พบข้อมูลอุปกรณ์ในระบบ");
@@ -279,7 +277,6 @@ export default function AdminSettingsPage() {
       targetCategory = existingProd.category || "ทั่วไป";
     }
 
-    // บันทึกประวัติการรับเข้าลงตาราง stock_in_records (ไม่ปะปนกับ transaction_logs)
     const { error: recErr } = await supabase.from("stock_in_records").insert([{
       product_id: targetProductId,
       product_name: targetProductName,
@@ -332,7 +329,6 @@ export default function AdminSettingsPage() {
     if (isNaN(newQty) || newQty <= 0) return alert("กรุณาระบุจำนวนรับเข้ามากกว่า 0");
     if (!editStockInForm.product_name.trim()) return alert("กรุณาระบุชื่ออุปกรณ์");
 
-    // ปรับยอดสต็อกในคลังตามส่วนต่างของจำนวนที่แก้ไข
     const diffQty = newQty - rec.quantity;
     if (diffQty !== 0 && rec.product_id) {
       const targetProd = products.find(p => String(p.id) === String(rec.product_id));
@@ -876,24 +872,27 @@ export default function AdminSettingsPage() {
           </div>
         </div>
 
-        {/* Navigation Tabs (8 แท็บ) */}
-        <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-8 bg-white p-1.5 rounded-2xl border border-slate-200 mb-8 shadow-sm gap-1.5">
+        {/* Navigation Tabs (7 แท็บ เรียงตามลำดับที่กำหนด) */}
+        <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-7 bg-white p-1.5 rounded-2xl border border-slate-200 mb-8 shadow-sm gap-1.5">
+          {/* 1. ข้อมูลอุปกรณ์ */}
           <button
             onClick={() => setActiveTab("products")}
             className={`py-3 px-2 rounded-xl font-black text-[11px] uppercase transition-all ${
               activeTab === "products" ? "bg-blue-600 text-white shadow-md" : "text-slate-500 hover:bg-slate-50"
             }`}
           >
-            📦 อุปกรณ์ ({products.length})
+            📦 ข้อมูลอุปกรณ์ ({products.length})
           </button>
+          {/* 2. ข้อมูลการรับเข้าอุปกรณ์ใหม่ */}
           <button
             onClick={() => setActiveTab("stock_in")}
             className={`py-3 px-2 rounded-xl font-black text-[11px] uppercase transition-all ${
               activeTab === "stock_in" ? "bg-emerald-600 text-white shadow-md" : "text-emerald-700 hover:bg-emerald-50"
             }`}
           >
-            📥 รับเข้าใหม่ ({stockInRecords.length})
+            📥 ข้อมูลการรับเข้าอุปกรณ์ใหม่ ({stockInRecords.length})
           </button>
+          {/* 3. คำขอเบิก */}
           <button
             onClick={() => setActiveTab("requests")}
             className={`py-3 px-2 rounded-xl font-black text-[11px] uppercase transition-all ${
@@ -902,22 +901,7 @@ export default function AdminSettingsPage() {
           >
             📝 คำขอเบิก ({Object.keys(groupedRequests).length})
           </button>
-          <button
-            onClick={() => setActiveTab("class_history")}
-            className={`py-3 px-2 rounded-xl font-black text-[11px] uppercase transition-all ${
-              activeTab === "class_history" ? "bg-blue-600 text-white shadow-md" : "text-slate-500 hover:bg-slate-50"
-            }`}
-          >
-            🏫 ตามห้อง/เดือน
-          </button>
-          <button
-            onClick={() => setActiveTab("stock_date")}
-            className={`py-3 px-2 rounded-xl font-black text-[11px] uppercase transition-all ${
-              activeTab === "stock_date" ? "bg-blue-600 text-white shadow-md" : "text-slate-500 hover:bg-slate-50"
-            }`}
-          >
-            📊 ยอดตามวันที่
-          </button>
+          {/* 4. ผู้ใช้งาน */}
           <button
             onClick={() => setActiveTab("users")}
             className={`py-3 px-2 rounded-xl font-black text-[11px] uppercase transition-all ${
@@ -926,14 +910,25 @@ export default function AdminSettingsPage() {
           >
             👥 ผู้ใช้งาน ({regularUsersList.length})
           </button>
+          {/* 5. ผู้ดูแลระบบ */}
           <button
             onClick={() => setActiveTab("admins")}
             className={`py-3 px-2 rounded-xl font-black text-[11px] uppercase transition-all ${
               activeTab === "admins" ? "bg-indigo-600 text-white shadow-md" : "text-indigo-600 hover:bg-indigo-50"
             }`}
           >
-            🛡️ ผู้ดูแล ({adminUsersList.length})
+            🛡️ ผู้ดูแลระบบ ({adminUsersList.length})
           </button>
+          {/* 6. ระบบจัดการรายงาน (รวมยอดตามวันที่ + ตามห้อง/เดือน) */}
+          <button
+            onClick={() => setActiveTab("reports")}
+            className={`py-3 px-2 rounded-xl font-black text-[11px] uppercase transition-all ${
+              activeTab === "reports" ? "bg-blue-600 text-white shadow-md" : "text-slate-500 hover:bg-slate-50"
+            }`}
+          >
+            📊 ระบบจัดการรายงาน
+          </button>
+          {/* 7. ประวัติเบิก-คืน */}
           <button
             onClick={() => setActiveTab("history")}
             className={`py-3 px-2 rounded-xl font-black text-[11px] uppercase transition-all ${
@@ -944,74 +939,9 @@ export default function AdminSettingsPage() {
           </button>
         </div>
 
-        {/* ==================== TAB 1: จัดการอุปกรณ์ ==================== */}
+        {/* ==================== TAB 1: ข้อมูลอุปกรณ์ ==================== */}
         {activeTab === "products" && (
           <div className="space-y-8">
-            <form onSubmit={handleAddProduct} className="bg-white p-6 rounded-[2rem] border border-slate-100 shadow-sm">
-              <h2 className="text-sm font-black uppercase text-blue-600 mb-4">+ เพิ่มอุปกรณ์ใหม่เข้าระบบ</h2>
-              <div className="grid grid-cols-1 md:grid-cols-4 gap-3">
-                <div className="flex flex-col gap-2">
-                  <select
-                    value={newProduct.category}
-                    onChange={(e) => setNewProduct({ ...newProduct, category: e.target.value })}
-                    className="p-3.5 bg-slate-50 border border-slate-200 rounded-xl text-xs font-bold outline-none focus:border-blue-500"
-                    required
-                  >
-                    <option value="">-- เลือกหมวดหมู่ * --</option>
-                    {existingCategories.map((cat) => (
-                      <option key={cat} value={cat}>
-                        {cat}
-                      </option>
-                    ))}
-                    <option value="__OTHER__">+ อื่นๆ (พิมพ์เพิ่มเอง)</option>
-                  </select>
-
-                  {newProduct.category === "__OTHER__" && (
-                    <input
-                      type="text"
-                      placeholder="ระบุชื่อหมวดหมู่ใหม่ *"
-                      value={newProduct.customCategory}
-                      onChange={(e) => setNewProduct({ ...newProduct, customCategory: e.target.value })}
-                      className="p-3 bg-blue-50/60 border border-blue-300 rounded-xl text-xs font-bold outline-none focus:border-blue-600"
-                      required
-                    />
-                  )}
-                </div>
-
-                <input
-                  type="text"
-                  placeholder="ชื่ออุปกรณ์ *"
-                  value={newProduct.name}
-                  onChange={(e) => setNewProduct({ ...newProduct, name: e.target.value })}
-                  className="p-3.5 bg-slate-50 border border-slate-200 rounded-xl text-xs font-bold outline-none focus:border-blue-500 h-fit"
-                  required
-                />
-
-                <input
-                  type="number"
-                  min="0"
-                  placeholder="จำนวนสต็อก"
-                  value={newProduct.stock}
-                  onChange={(e) => setNewProduct({ ...newProduct, stock: e.target.value })}
-                  className="p-3.5 bg-slate-50 border border-slate-200 rounded-xl text-xs font-bold outline-none focus:border-blue-500 h-fit"
-                />
-
-                <input
-                  type="text"
-                  placeholder="ลิงก์รูปภาพ URL (ถ้ามี)"
-                  value={newProduct.image_url}
-                  onChange={(e) => setNewProduct({ ...newProduct, image_url: e.target.value })}
-                  className="p-3.5 bg-slate-50 border border-slate-200 rounded-xl text-xs font-bold outline-none focus:border-blue-500 h-fit"
-                />
-              </div>
-              <button
-                type="submit"
-                className="mt-4 bg-emerald-600 text-white px-6 py-3 rounded-xl text-xs font-black uppercase shadow-md active:scale-95 transition-all"
-              >
-                บันทึกเพิ่มอุปกรณ์
-              </button>
-            </form>
-
             <div className="bg-white rounded-[2rem] border border-slate-100 shadow-sm overflow-hidden">
               <div className="p-6 border-b border-slate-100 flex flex-col md:flex-row justify-between items-start md:items-center gap-4">
                 <div>
@@ -1160,9 +1090,75 @@ export default function AdminSettingsPage() {
           </div>
         )}
 
-        {/* ==================== TAB 2: ระบบจัดการข้อมูลการรับเข้าอุปกรณ์ใหม่ ==================== */}
+        {/* ==================== TAB 2: ข้อมูลการรับเข้าอุปกรณ์ใหม่ ==================== */}
         {activeTab === "stock_in" && (
           <div className="space-y-8">
+            {/* ฟอร์มเพิ่มอุปกรณ์ใหม่เข้าระบบ (ย้ายมาจากแท็บข้อมูลอุปกรณ์) */}
+            <form onSubmit={handleAddProduct} className="bg-white p-6 rounded-[2rem] border border-blue-100 shadow-sm">
+              <h2 className="text-sm font-black uppercase text-blue-600 mb-4">+ เพิ่มอุปกรณ์ใหม่เข้าระบบ</h2>
+              <div className="grid grid-cols-1 md:grid-cols-4 gap-3">
+                <div className="flex flex-col gap-2">
+                  <select
+                    value={newProduct.category}
+                    onChange={(e) => setNewProduct({ ...newProduct, category: e.target.value })}
+                    className="p-3.5 bg-slate-50 border border-slate-200 rounded-xl text-xs font-bold outline-none focus:border-blue-500"
+                    required
+                  >
+                    <option value="">-- เลือกหมวดหมู่ * --</option>
+                    {existingCategories.map((cat) => (
+                      <option key={cat} value={cat}>
+                        {cat}
+                      </option>
+                    ))}
+                    <option value="__OTHER__">+ อื่นๆ (พิมพ์เพิ่มเอง)</option>
+                  </select>
+
+                  {newProduct.category === "__OTHER__" && (
+                    <input
+                      type="text"
+                      placeholder="ระบุชื่อหมวดหมู่ใหม่ *"
+                      value={newProduct.customCategory}
+                      onChange={(e) => setNewProduct({ ...newProduct, customCategory: e.target.value })}
+                      className="p-3 bg-blue-50/60 border border-blue-300 rounded-xl text-xs font-bold outline-none focus:border-blue-600"
+                      required
+                    />
+                  )}
+                </div>
+
+                <input
+                  type="text"
+                  placeholder="ชื่ออุปกรณ์ *"
+                  value={newProduct.name}
+                  onChange={(e) => setNewProduct({ ...newProduct, name: e.target.value })}
+                  className="p-3.5 bg-slate-50 border border-slate-200 rounded-xl text-xs font-bold outline-none focus:border-blue-500 h-fit"
+                  required
+                />
+
+                <input
+                  type="number"
+                  min="0"
+                  placeholder="จำนวนสต็อก"
+                  value={newProduct.stock}
+                  onChange={(e) => setNewProduct({ ...newProduct, stock: e.target.value })}
+                  className="p-3.5 bg-slate-50 border border-slate-200 rounded-xl text-xs font-bold outline-none focus:border-blue-500 h-fit"
+                />
+
+                <input
+                  type="text"
+                  placeholder="ลิงก์รูปภาพ URL (ถ้ามี)"
+                  value={newProduct.image_url}
+                  onChange={(e) => setNewProduct({ ...newProduct, image_url: e.target.value })}
+                  className="p-3.5 bg-slate-50 border border-slate-200 rounded-xl text-xs font-bold outline-none focus:border-blue-500 h-fit"
+                />
+              </div>
+              <button
+                type="submit"
+                className="mt-4 bg-emerald-600 hover:bg-emerald-700 text-white px-6 py-3 rounded-xl text-xs font-black uppercase shadow-md active:scale-95 transition-all"
+              >
+                บันทึกเพิ่มอุปกรณ์
+              </button>
+            </form>
+
             {/* ฟอร์มบันทึกข้อมูลการรับเข้า */}
             <form onSubmit={handleAddStockIn} className="bg-white p-6 rounded-[2rem] border border-emerald-100 shadow-sm">
               <div className="mb-4">
@@ -1529,7 +1525,7 @@ export default function AdminSettingsPage() {
           </div>
         )}
 
-        {/* ==================== TAB 3: จัดการคำขอเบิก-คืน ==================== */}
+        {/* ==================== TAB 3: คำขอเบิก ==================== */}
         {activeTab === "requests" && (
           <div className="bg-white rounded-[2rem] border border-slate-100 shadow-sm p-6">
             <div className="mb-6">
@@ -1680,255 +1676,11 @@ export default function AdminSettingsPage() {
           </div>
         )}
 
-        {/* ==================== TAB 4: ประวัติการเบิก-จ่ายตามช่วงเวลา (เดือน/ปี) และชั้นเรียน/ห้องเรียน ==================== */}
-        {activeTab === "class_history" && (
-          <div className="bg-white rounded-[2rem] border border-slate-100 shadow-sm p-6">
-            <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 mb-6">
-              <div>
-                <h2 className="text-sm font-black uppercase text-slate-800">ประวัติการเบิก-จ่ายอุปกรณ์ตามช่วงเวลา (เดือน/ปี) และชั้นเรียน/ห้องเรียน</h2>
-                <p className="text-[11px] font-bold text-slate-400">กรองข้อมูลตามเดือน-ปี ชั้นปี และห้องเรียนที่นำอุปกรณ์ไปใช้งาน</p>
-              </div>
-              <button
-                onClick={handleExportClassLogsCSV}
-                className="bg-emerald-600 text-white px-4 py-2.5 rounded-xl text-[10px] font-black uppercase shadow-sm hover:bg-emerald-700 active:scale-95 transition-all"
-              >
-                📥 Export CSV ({filterMonthYear || "ทั้งหมด"})
-              </button>
-            </div>
-
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 mb-6 bg-blue-50/60 p-4 rounded-2xl border border-blue-100">
-              <div>
-                <label className="block text-[10px] font-black text-blue-800 uppercase mb-1">🗓️ ช่วงเวลา (เดือน / ปี)</label>
-                <div className="flex gap-1.5">
-                  <input
-                    type="month"
-                    value={filterMonthYear}
-                    onChange={(e) => setFilterMonthYear(e.target.value)}
-                    className="w-full p-2.5 bg-white border border-blue-200 rounded-xl text-xs font-bold outline-none focus:ring-2 focus:ring-blue-400"
-                  />
-                  {filterMonthYear && (
-                    <button
-                      onClick={() => setFilterMonthYear("")}
-                      className="px-2.5 bg-slate-200 text-slate-700 rounded-xl text-xs font-black"
-                      title="ดูทุกเดือน"
-                    >
-                      ✕
-                    </button>
-                  )}
-                </div>
-              </div>
-
-              <div>
-                <label className="block text-[10px] font-black text-blue-800 uppercase mb-1">🎓 ชั้นเรียน (ชั้นปี)</label>
-                <select
-                  value={filterYearLevel}
-                  onChange={(e) => setFilterYearLevel(e.target.value)}
-                  className="w-full p-2.5 bg-white border border-blue-200 rounded-xl text-xs font-bold outline-none focus:ring-2 focus:ring-blue-400"
-                >
-                  <option value="">ทุกชั้นปี</option>
-                  {availableYearLevels.map((yr) => (
-                    <option key={yr} value={yr}>
-                      ชั้นปี {yr}
-                    </option>
-                  ))}
-                </select>
-              </div>
-
-              <div>
-                <label className="block text-[10px] font-black text-blue-800 uppercase mb-1">🏫 ห้องเรียน</label>
-                <select
-                  value={filterRoom}
-                  onChange={(e) => setFilterRoom(e.target.value)}
-                  className="w-full p-2.5 bg-white border border-blue-200 rounded-xl text-xs font-bold outline-none focus:ring-2 focus:ring-blue-400"
-                >
-                  <option value="">ทุกห้องเรียน</option>
-                  {availableRooms.map((rm) => (
-                    <option key={rm} value={rm}>
-                      ห้อง {rm}
-                    </option>
-                  ))}
-                </select>
-              </div>
-
-              <div>
-                <label className="block text-[10px] font-black text-slate-500 uppercase mb-1">🔍 ค้นหาชื่ออุปกรณ์ / ผู้เบิก</label>
-                <input
-                  type="text"
-                  placeholder="พิมพ์ชื่ออุปกรณ์หรือผู้เบิก..."
-                  value={filterClassSearch}
-                  onChange={(e) => setFilterClassSearch(e.target.value)}
-                  className="w-full p-2.5 bg-white border border-slate-200 rounded-xl text-xs font-bold outline-none focus:border-blue-500"
-                />
-              </div>
-            </div>
-
-            <p className="text-[11px] font-bold text-slate-400 mb-3">พบทั้งหมด {filteredClassLogs.length} รายการ</p>
-
-            <div className="overflow-x-auto">
-              <table className="w-full text-left border-collapse">
-                <thead>
-                  <tr className="border-b border-slate-200 text-[10px] font-black uppercase text-slate-400 tracking-wider">
-                    <th className="py-3 px-3">วัน / เวลา</th>
-                    <th className="py-3 px-3">ชั้นปี / ห้องเรียน</th>
-                    <th className="py-3 px-3">ชื่ออุปกรณ์</th>
-                    <th className="py-3 px-3 text-center">จำนวน</th>
-                    <th className="py-3 px-3 text-center">ประเภท</th>
-                    <th className="py-3 px-3">ผู้ทำรายการ</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-slate-100 text-xs">
-                  {filteredClassLogs.map((log) => (
-                    <tr key={log.id} className="hover:bg-slate-50">
-                      <td className="py-3.5 px-3 text-[11px] font-bold text-slate-500 whitespace-nowrap">
-                        {new Date(log.created_at).toLocaleString("th-TH", {
-                          day: "2-digit",
-                          month: "2-digit",
-                          year: "numeric",
-                          hour: "2-digit",
-                          minute: "2-digit"
-                        })}
-                      </td>
-                      <td className="py-3.5 px-3 whitespace-nowrap">
-                        {log.extractedYear || log.extractedRoom ? (
-                          <span className="inline-block bg-indigo-50 text-indigo-700 font-black px-2.5 py-1 rounded-lg text-[11px]">
-                            {log.extractedYear ? `ชั้นปี ${log.extractedYear}` : ""}{" "}
-                            {log.extractedRoom ? `ห้อง ${log.extractedRoom}` : ""}
-                          </span>
-                        ) : (
-                          <span className="text-slate-400 font-bold text-[11px]">-</span>
-                        )}
-                      </td>
-                      <td className="py-3.5 px-3 font-black text-slate-800 uppercase">
-                        {log.product_name}
-                      </td>
-                      <td className="py-3.5 px-3 text-center font-black text-blue-600">
-                        x{log.amount}
-                      </td>
-                      <td className="py-3.5 px-3 text-center">
-                        <span
-                          className={`text-[9px] font-black px-2 py-0.5 rounded-md uppercase ${
-                            log.type === "withdraw"
-                              ? "bg-amber-100 text-amber-700"
-                              : log.type === "damaged"
-                              ? "bg-red-100 text-red-700"
-                              : "bg-blue-100 text-blue-700"
-                          }`}
-                        >
-                          {log.type === "withdraw" ? "เบิกของ" : log.type === "damaged" ? "ชำรุด" : "คืนของ"}
-                        </span>
-                      </td>
-                      <td className="py-3.5 px-3 font-bold text-slate-600">
-                        {log.borrower_name}
-                      </td>
-                    </tr>
-                  ))}
-                  {filteredClassLogs.length === 0 && (
-                    <tr>
-                      <td colSpan={6} className="py-10 text-center text-slate-400 font-bold text-xs uppercase">
-                        ไม่พบประวัติการเบิก-จ่ายตามช่วงเวลาและชั้นเรียนที่เลือก
-                      </td>
-                    </tr>
-                  )}
-                </tbody>
-              </table>
-            </div>
-          </div>
-        )}
-
-        {/* ==================== TAB 5: เช็กยอดอุปกรณ์ตาม วัน/เดือน/ปี ==================== */}
-        {activeTab === "stock_date" && (
-          <div className="bg-white rounded-[2rem] border border-slate-100 shadow-sm p-6">
-            <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 mb-6">
-              <div>
-                <h2 className="text-sm font-black uppercase text-slate-800">ตรวจสอบจำนวนอุปกรณ์ตาม วัน / เดือน / ปี</h2>
-                <p className="text-[11px] font-bold text-slate-400">แสดงยอดคงเหลือ ณ สิ้นวันที่เลือก พร้อมสรุปยอดเบิก-คืนในวันนั้น</p>
-              </div>
-              <button
-                onClick={handleExportStockSnapshotCSV}
-                className="bg-emerald-600 text-white px-4 py-2.5 rounded-xl text-[10px] font-black uppercase shadow-sm hover:bg-emerald-700 active:scale-95 transition-all"
-              >
-                📥 Export CSV ({stockCheckDate})
-              </button>
-            </div>
-
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-3 mb-6 bg-blue-50/60 p-4 rounded-2xl border border-blue-100">
-              <div>
-                <label className="block text-[10px] font-black text-blue-800 uppercase mb-1">📅 เลือกวัน / เดือน / ปี</label>
-                <input
-                  type="date"
-                  value={stockCheckDate}
-                  onChange={(e) => setStockCheckDate(e.target.value)}
-                  className="w-full p-3 bg-white border border-blue-200 rounded-xl text-xs font-bold outline-none focus:ring-2 focus:ring-blue-400"
-                />
-              </div>
-              <div className="md:col-span-2">
-                <label className="block text-[10px] font-black text-slate-500 uppercase mb-1">ค้นหาชื่ออุปกรณ์ หรือ หมวดหมู่</label>
-                <input
-                  type="text"
-                  placeholder="พิมพ์ชื่ออุปกรณ์ หรือหมวดหมู่..."
-                  value={stockCheckSearch}
-                  onChange={(e) => setStockCheckSearch(e.target.value)}
-                  className="w-full p-3 bg-white border border-slate-200 rounded-xl text-xs font-bold outline-none focus:border-blue-500"
-                />
-              </div>
-            </div>
-
-            <div className="overflow-x-auto">
-              <table className="w-full text-left border-collapse">
-                <thead>
-                  <tr className="border-b border-slate-200 text-[10px] font-black uppercase text-slate-400 tracking-wider">
-                    <th className="py-3 px-3">ชื่ออุปกรณ์</th>
-                    <th className="py-3 px-3 text-center">คงเหลือ ณ วันที่เลือก</th>
-                    <th className="py-3 px-3 text-center">เบิกในวันนั้น</th>
-                    <th className="py-3 px-3 text-center">คืนในวันนั้น</th>
-                    <th className="py-3 px-3 text-center">ชำรุด</th>
-                    <th className="py-3 px-3 text-right">สต็อกปัจจุบัน</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-slate-100 text-xs">
-                  {stockSnapshotList.map((item) => (
-                    <tr key={item.id} className="hover:bg-slate-50">
-                      <td className="py-3.5 px-3">
-                        <p className="font-black text-slate-800 uppercase">{item.name}</p>
-                        <p className="text-[10px] font-bold text-slate-400">{item.category || "ทั่วไป"}</p>
-                      </td>
-                      <td className="py-3.5 px-3 text-center">
-                        <span className="inline-block bg-blue-100 text-blue-700 font-black px-3 py-1 rounded-lg text-sm">
-                          {item.stockAtEndOfDate}
-                        </span>
-                      </td>
-                      <td className="py-3.5 px-3 text-center font-bold text-amber-600">
-                        {item.withdrawnOnDate > 0 ? `-${item.withdrawnOnDate}` : "-"}
-                      </td>
-                      <td className="py-3.5 px-3 text-center font-bold text-emerald-600">
-                        {item.returnedOnDate > 0 ? `+${item.returnedOnDate}` : "-"}
-                      </td>
-                      <td className="py-3.5 px-3 text-center font-bold text-red-500">
-                        {item.damagedOnDate > 0 ? `-${item.damagedOnDate}` : "-"}
-                      </td>
-                      <td className="py-3.5 px-3 text-right font-black text-slate-500">
-                        {item.stock} ชิ้น
-                      </td>
-                    </tr>
-                  ))}
-                  {stockSnapshotList.length === 0 && (
-                    <tr>
-                      <td colSpan={6} className="py-10 text-center text-slate-400 font-bold text-xs uppercase">
-                        ไม่พบรายการอุปกรณ์ที่ค้นหา
-                      </td>
-                    </tr>
-                  )}
-                </tbody>
-              </table>
-            </div>
-          </div>
-        )}
-
-        {/* ==================== TAB 6: จัดการรายชื่อผู้ใช้งานทั่วไป ==================== */}
+        {/* ==================== TAB 4: ผู้ใช้งาน ==================== */}
         {activeTab === "users" && (
           <div className="bg-white rounded-[2rem] border border-slate-100 shadow-sm p-6">
             <div className="flex flex-col sm:flex-row justify-between items-center gap-4 mb-6">
-              <h2 className="text-sm font-black uppercase text-slate-800">รายชื่อนักศึกษา / ผู้ใช้งานทั่วไป (แก้ไขข้อมูล / ลบ)</h2>
+              <h2 className="text-sm font-black uppercase text-slate-800">รายชื่อนักเรียน / อาจารย์ (แก้ไขข้อมูล / ลบ)</h2>
               <input
                 type="text"
                 placeholder="ค้นหาชื่อ หรือ อีเมลผู้ใช้..."
@@ -2033,7 +1785,7 @@ export default function AdminSettingsPage() {
           </div>
         )}
 
-        {/* ==================== TAB 7: จัดการผู้ดูแลระบบ (เพิ่ม / แก้ไข / ลบ) ==================== */}
+        {/* ==================== TAB 5: ผู้ดูแลระบบ ==================== */}
         {activeTab === "admins" && (
           <div className="space-y-8">
             <form onSubmit={handleAddAdmin} className="bg-white p-6 rounded-[2rem] border border-indigo-100 shadow-sm">
@@ -2124,7 +1876,7 @@ export default function AdminSettingsPage() {
                                 {isSuperAdmin ? "Super Admin" : "Admin"}
                               </span>
                               {isSelf && (
-                                <span className="bg-emerald-100 text-emerald-700 text-[9px] font-black px-2 py-0.5 rounded-full uppercase">
+                                <span className="bg-emerald-100 text-emerald-700 text-[9px] font-black px-2.5 py-0.5 rounded-full uppercase">
                                   บัญชีของคุณ
                                 </span>
                               )}
@@ -2169,7 +1921,252 @@ export default function AdminSettingsPage() {
           </div>
         )}
 
-        {/* ==================== TAB 8: ค้นหาประวัติเบิก-คืนทั้งหมด (รายชื่อ + วัน/เดือน/ปี) ==================== */}
+        {/* ==================== TAB 6: ระบบจัดการรายงาน (รวมยอดตามวันที่ + ตามห้อง/เดือน) ==================== */}
+        {activeTab === "reports" && (
+          <div className="space-y-8">
+            {/* ส่วนที่ 1: เช็กยอดอุปกรณ์ตาม วัน / เดือน / ปี */}
+            <div className="bg-white rounded-[2rem] border border-slate-100 shadow-sm p-6">
+              <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 mb-6">
+                <div>
+                  <h2 className="text-sm font-black uppercase text-slate-800">1. รายงานตรวจสอบจำนวนอุปกรณ์ตาม วัน / เดือน / ปี</h2>
+                  <p className="text-[11px] font-bold text-slate-400">แสดงยอดคงเหลือ ณ สิ้นวันที่เลือก พร้อมสรุปยอดเบิก-คืนในวันนั้น</p>
+                </div>
+                <button
+                  onClick={handleExportStockSnapshotCSV}
+                  className="bg-emerald-600 text-white px-4 py-2.5 rounded-xl text-[10px] font-black uppercase shadow-sm hover:bg-emerald-700 active:scale-95 transition-all"
+                >
+                  📥 Export CSV ยอดตามวันที่ ({stockCheckDate})
+                </button>
+              </div>
+
+              <div className="grid grid-cols-1 md:grid-cols-3 gap-3 mb-6 bg-blue-50/60 p-4 rounded-2xl border border-blue-100">
+                <div>
+                  <label className="block text-[10px] font-black text-blue-800 uppercase mb-1">📅 เลือกวัน / เดือน / ปี</label>
+                  <input
+                    type="date"
+                    value={stockCheckDate}
+                    onChange={(e) => setStockCheckDate(e.target.value)}
+                    className="w-full p-3 bg-white border border-blue-200 rounded-xl text-xs font-bold outline-none focus:ring-2 focus:ring-blue-400"
+                  />
+                </div>
+                <div className="md:col-span-2">
+                  <label className="block text-[10px] font-black text-slate-500 uppercase mb-1">ค้นหาชื่ออุปกรณ์ หรือ หมวดหมู่</label>
+                  <input
+                    type="text"
+                    placeholder="พิมพ์ชื่ออุปกรณ์ หรือหมวดหมู่..."
+                    value={stockCheckSearch}
+                    onChange={(e) => setStockCheckSearch(e.target.value)}
+                    className="w-full p-3 bg-white border border-slate-200 rounded-xl text-xs font-bold outline-none focus:border-blue-500"
+                  />
+                </div>
+              </div>
+
+              <div className="overflow-x-auto max-h-[420px] overflow-y-auto">
+                <table className="w-full text-left border-collapse">
+                  <thead>
+                    <tr className="border-b border-slate-200 text-[10px] font-black uppercase text-slate-400 tracking-wider">
+                      <th className="py-3 px-3">ชื่ออุปกรณ์</th>
+                      <th className="py-3 px-3 text-center">คงเหลือ ณ วันที่เลือก</th>
+                      <th className="py-3 px-3 text-center">เบิกในวันนั้น</th>
+                      <th className="py-3 px-3 text-center">คืนในวันนั้น</th>
+                      <th className="py-3 px-3 text-center">ชำรุด</th>
+                      <th className="py-3 px-3 text-right">สต็อกปัจจุบัน</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-100 text-xs">
+                    {stockSnapshotList.map((item) => (
+                      <tr key={item.id} className="hover:bg-slate-50">
+                        <td className="py-3.5 px-3">
+                          <p className="font-black text-slate-800 uppercase">{item.name}</p>
+                          <p className="text-[10px] font-bold text-slate-400">{item.category || "ทั่วไป"}</p>
+                        </td>
+                        <td className="py-3.5 px-3 text-center">
+                          <span className="inline-block bg-blue-100 text-blue-700 font-black px-3 py-1 rounded-lg text-sm">
+                            {item.stockAtEndOfDate}
+                          </span>
+                        </td>
+                        <td className="py-3.5 px-3 text-center font-bold text-amber-600">
+                          {item.withdrawnOnDate > 0 ? `-${item.withdrawnOnDate}` : "-"}
+                        </td>
+                        <td className="py-3.5 px-3 text-center font-bold text-emerald-600">
+                          {item.returnedOnDate > 0 ? `+${item.returnedOnDate}` : "-"}
+                        </td>
+                        <td className="py-3.5 px-3 text-center font-bold text-red-500">
+                          {item.damagedOnDate > 0 ? `-${item.damagedOnDate}` : "-"}
+                        </td>
+                        <td className="py-3.5 px-3 text-right font-black text-slate-500">
+                          {item.stock} ชิ้น
+                        </td>
+                      </tr>
+                    ))}
+                    {stockSnapshotList.length === 0 && (
+                      <tr>
+                        <td colSpan={6} className="py-10 text-center text-slate-400 font-bold text-xs uppercase">
+                          ไม่พบรายการอุปกรณ์ที่ค้นหา
+                        </td>
+                      </tr>
+                    )}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+
+            {/* ส่วนที่ 2: ประวัติการเบิก-จ่ายตามช่วงเวลา (เดือน/ปี) และชั้นเรียน/ห้องเรียน */}
+            <div className="bg-white rounded-[2rem] border border-slate-100 shadow-sm p-6">
+              <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 mb-6">
+                <div>
+                  <h2 className="text-sm font-black uppercase text-slate-800">2. รายงานการเบิก-จ่ายอุปกรณ์ตามช่วงเวลา (เดือน/ปี) และชั้นเรียน/ห้องเรียน</h2>
+                  <p className="text-[11px] font-bold text-slate-400">กรองข้อมูลตามเดือน-ปี ชั้นปี และห้องเรียนที่นำอุปกรณ์ไปใช้งาน</p>
+                </div>
+                <button
+                  onClick={handleExportClassLogsCSV}
+                  className="bg-emerald-600 text-white px-4 py-2.5 rounded-xl text-[10px] font-black uppercase shadow-sm hover:bg-emerald-700 active:scale-95 transition-all"
+                >
+                  📥 Export CSV ตามห้อง/เดือน ({filterMonthYear || "ทั้งหมด"})
+                </button>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 mb-6 bg-blue-50/60 p-4 rounded-2xl border border-blue-100">
+                <div>
+                  <label className="block text-[10px] font-black text-blue-800 uppercase mb-1">🗓️ ช่วงเวลา (เดือน / ปี)</label>
+                  <div className="flex gap-1.5">
+                    <input
+                      type="month"
+                      value={filterMonthYear}
+                      onChange={(e) => setFilterMonthYear(e.target.value)}
+                      className="w-full p-2.5 bg-white border border-blue-200 rounded-xl text-xs font-bold outline-none focus:ring-2 focus:ring-blue-400"
+                    />
+                    {filterMonthYear && (
+                      <button
+                        onClick={() => setFilterMonthYear("")}
+                        className="px-2.5 bg-slate-200 text-slate-700 rounded-xl text-xs font-black"
+                        title="ดูทุกเดือน"
+                      >
+                        ✕
+                      </button>
+                    )}
+                  </div>
+                </div>
+
+                <div>
+                  <label className="block text-[10px] font-black text-blue-800 uppercase mb-1">🎓 ชั้นเรียน (ชั้นปี)</label>
+                  <select
+                    value={filterYearLevel}
+                    onChange={(e) => setFilterYearLevel(e.target.value)}
+                    className="w-full p-2.5 bg-white border border-blue-200 rounded-xl text-xs font-bold outline-none focus:ring-2 focus:ring-blue-400"
+                  >
+                    <option value="">ทุกชั้นปี</option>
+                    {availableYearLevels.map((yr) => (
+                      <option key={yr} value={yr}>
+                        ชั้นปี {yr}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                <div>
+                  <label className="block text-[10px] font-black text-blue-800 uppercase mb-1">🏫 ห้องเรียน</label>
+                  <select
+                    value={filterRoom}
+                    onChange={(e) => setFilterRoom(e.target.value)}
+                    className="w-full p-2.5 bg-white border border-blue-200 rounded-xl text-xs font-bold outline-none focus:ring-2 focus:ring-blue-400"
+                  >
+                    <option value="">ทุกห้องเรียน</option>
+                    {availableRooms.map((rm) => (
+                      <option key={rm} value={rm}>
+                        ห้อง {rm}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                <div>
+                  <label className="block text-[10px] font-black text-slate-500 uppercase mb-1">🔍 ค้นหาชื่ออุปกรณ์ / ผู้เบิก</label>
+                  <input
+                    type="text"
+                    placeholder="พิมพ์ชื่ออุปกรณ์หรือผู้เบิก..."
+                    value={filterClassSearch}
+                    onChange={(e) => setFilterClassSearch(e.target.value)}
+                    className="w-full p-2.5 bg-white border border-slate-200 rounded-xl text-xs font-bold outline-none focus:border-blue-500"
+                  />
+                </div>
+              </div>
+
+              <p className="text-[11px] font-bold text-slate-400 mb-3">พบทั้งหมด {filteredClassLogs.length} รายการ</p>
+
+              <div className="overflow-x-auto max-h-[420px] overflow-y-auto">
+                <table className="w-full text-left border-collapse">
+                  <thead>
+                    <tr className="border-b border-slate-200 text-[10px] font-black uppercase text-slate-400 tracking-wider">
+                      <th className="py-3 px-3">วัน / เวลา</th>
+                      <th className="py-3 px-3">ชั้นปี / ห้องเรียน</th>
+                      <th className="py-3 px-3">ชื่ออุปกรณ์</th>
+                      <th className="py-3 px-3 text-center">จำนวน</th>
+                      <th className="py-3 px-3 text-center">ประเภท</th>
+                      <th className="py-3 px-3">ผู้ทำรายการ</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-100 text-xs">
+                    {filteredClassLogs.map((log) => (
+                      <tr key={log.id} className="hover:bg-slate-50">
+                        <td className="py-3.5 px-3 text-[11px] font-bold text-slate-500 whitespace-nowrap">
+                          {new Date(log.created_at).toLocaleString("th-TH", {
+                            day: "2-digit",
+                            month: "2-digit",
+                            year: "numeric",
+                            hour: "2-digit",
+                            minute: "2-digit"
+                          })}
+                        </td>
+                        <td className="py-3.5 px-3 whitespace-nowrap">
+                          {log.extractedYear || log.extractedRoom ? (
+                            <span className="inline-block bg-indigo-50 text-indigo-700 font-black px-2.5 py-1 rounded-lg text-[11px]">
+                              {log.extractedYear ? `ชั้นปี ${log.extractedYear}` : ""}{" "}
+                              {log.extractedRoom ? `ห้อง ${log.extractedRoom}` : ""}
+                            </span>
+                          ) : (
+                            <span className="text-slate-400 font-bold text-[11px]">-</span>
+                          )}
+                        </td>
+                        <td className="py-3.5 px-3 font-black text-slate-800 uppercase">
+                          {log.product_name}
+                        </td>
+                        <td className="py-3.5 px-3 text-center font-black text-blue-600">
+                          x{log.amount}
+                        </td>
+                        <td className="py-3.5 px-3 text-center">
+                          <span
+                            className={`text-[9px] font-black px-2 py-0.5 rounded-md uppercase ${
+                              log.type === "withdraw"
+                                ? "bg-amber-100 text-amber-700"
+                                : log.type === "damaged"
+                                ? "bg-red-100 text-red-700"
+                                : "bg-blue-100 text-blue-700"
+                            }`}
+                          >
+                            {log.type === "withdraw" ? "เบิกของ" : log.type === "damaged" ? "ชำรุด" : "คืนของ"}
+                          </span>
+                        </td>
+                        <td className="py-3.5 px-3 font-bold text-slate-600">
+                          {log.borrower_name}
+                        </td>
+                      </tr>
+                    ))}
+                    {filteredClassLogs.length === 0 && (
+                      <tr>
+                        <td colSpan={6} className="py-10 text-center text-slate-400 font-bold text-xs uppercase">
+                          ไม่พบประวัติการเบิก-จ่ายตามช่วงเวลาและชั้นเรียนที่เลือก
+                        </td>
+                      </tr>
+                    )}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* ==================== TAB 7: ประวัติเบิก-คืน ==================== */}
         {activeTab === "history" && (
           <div className="bg-white rounded-[2rem] border border-slate-100 shadow-sm p-6">
             <h2 className="text-sm font-black uppercase text-slate-800 mb-4">ค้นหาประวัติการเบิก-คืนทั้งหมด (รายชื่อ / วัน-เดือน-ปี)</h2>

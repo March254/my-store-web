@@ -386,7 +386,7 @@ export default function Home() {
                     onClick={() => router.push('/admin/settings')}
                     className="bg-blue-600 text-white px-4 py-2.5 rounded-xl text-[10px] font-black transition-all shadow-md active:scale-95"
                   >
-                    MANAGE SYSTEM
+                    System Management
                   </button>
                 </>
               )}
@@ -400,7 +400,7 @@ export default function Home() {
             <div className="fixed inset-0 z-[100] flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-sm">
               <div className="bg-white w-full max-w-4xl rounded-[2.5rem] shadow-2xl flex flex-col max-h-[85vh] overflow-hidden">
                 <div className="p-8 border-b flex justify-between items-center bg-slate-900 text-white">
-                  <h2 className="text-xl font-black uppercase tracking-tighter">Global Transaction Log</h2>
+                  <h2 className="text-xl font-black uppercase tracking-tighter">ประวัติการเบิก-คืน</h2>
                   <button onClick={() => { setShowAdminHistory(false); setAdminSearchTerm(""); }} className="w-10 h-10 rounded-full bg-white/10 flex items-center justify-center font-black hover:bg-white/20 transition-all text-white">✕</button>
                 </div>
                 
