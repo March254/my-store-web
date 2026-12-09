@@ -137,9 +137,10 @@ export default function AdminSettingsPage() {
     if (data) setProducts(data);
   };
 
-  const handleAddProduct = async (e) => {
+const handleAddProduct = async (e) => {
     e.preventDefault();
-    if (!newProduct.name.trim()) return alert("กรุณากรอกชื่ออุปกรณ์");
+    const trimmedName = newProduct.name.trim();
+    if (!trimmedName) return alert("กรุณากรอกชื่ออุปกรณ์");
 
     const finalCategory =
       newProduct.category === "__OTHER__"
@@ -150,16 +151,49 @@ export default function AdminSettingsPage() {
       return alert("กรุณาเลือกหมวดหมู่ หรือระบุหมวดหมู่อื่นๆ");
     }
 
+    const addQty = parseInt(newProduct.stock) || 0;
+
+    // ตรวจสอบชื่อซ้ำ (ไม่สนตัวพิมพ์เล็ก/ใหญ่ และตัดช่องว่างซ้ำ)
+    const normalize = (str) => str.trim().replace(/\s+/g, " ").toLowerCase();
+    const existingItem = products.find(
+      (p) => normalize(p.name) === normalize(trimmedName)
+    );
+
+    if (existingItem) {
+      const confirmMerge = confirm(
+        `พบอุปกรณ์ชื่อ "${existingItem.name}" อยู่ในระบบแล้ว (หมวดหมู่: ${existingItem.category || "ทั่วไป"}, คงเหลือเดิม: ${existingItem.stock} ชิ้น)\n\nไม่สามารถเพิ่มชื่อซ้ำได้ ต้องการนำจำนวน ${addQty} ชิ้นไปบวกเพิ่มในรายการเดิมแทนหรือไม่?`
+      );
+      if (!confirmMerge) return;
+
+      const updatePayload = {
+        stock: existingItem.stock + addQty,
+      };
+      if (newProduct.image_url.trim()) {
+        updatePayload.image_url = newProduct.image_url.trim();
+      }
+
+      const { error } = await supabase
+        .from("products")
+        .update(updatePayload)
+        .eq("id", existingItem.id);
+
+      if (error) return alert("อัปเดตจำนวนไม่สำเร็จ: " + error.message);
+
+      setNewProduct({ category: "", customCategory: "", name: "", stock: 1, image_url: "" });
+      await fetchProducts();
+      return alert(`บวกเพิ่มสต็อกให้ "${existingItem.name}" เป็น ${existingItem.stock + addQty} ชิ้นเรียบร้อยแล้ว`);
+    }
+
     const { error } = await supabase.from("products").insert([{
-      name: newProduct.name.trim(),
+      name: trimmedName,
       category: finalCategory,
-      stock: parseInt(newProduct.stock) || 0,
+      stock: addQty,
       image_url: newProduct.image_url.trim() || null
     }]);
     if (error) return alert("เพิ่มไม่สำเร็จ: " + error.message);
 
     setNewProduct({ category: "", customCategory: "", name: "", stock: 1, image_url: "" });
-    fetchProducts();
+    await fetchProducts();
     alert("เพิ่มอุปกรณ์เรียบร้อยแล้ว");
   };
 
@@ -229,7 +263,7 @@ export default function AdminSettingsPage() {
     if (data) setStockInRecords(data);
   };
 
-  const handleAddStockIn = async (e) => {
+const handleAddStockIn = async (e) => {
     e.preventDefault();
     const qty = parseInt(newStockIn.quantity);
     if (isNaN(qty) || qty <= 0) return alert("กรุณาระบุจำนวนรับเข้าที่ถูกต้อง (มากกว่า 0)");
@@ -238,29 +272,54 @@ export default function AdminSettingsPage() {
     let targetProductName = "";
     let targetCategory = "ทั่วไป";
 
+    const normalize = (str) => str.trim().replace(/\s+/g, " ").toLowerCase();
+
     if (newStockIn.product_id === "__NEW__") {
-      if (!newStockIn.new_product_name.trim()) return alert("กรุณากรอกชื่ออุปกรณ์ใหม่");
-      const finalCat =
-        newStockIn.new_product_category === "__OTHER__"
-          ? newStockIn.custom_new_category.trim()
-          : newStockIn.new_product_category.trim();
-      if (!finalCat) return alert("กรุณาเลือกหรือระบุหมวดหมู่ของอุปกรณ์ใหม่");
+      const trimmedNewName = newStockIn.new_product_name.trim();
+      if (!trimmedNewName) return alert("กรุณากรอกชื่ออุปกรณ์ใหม่");
 
-      const { data: insertedProd, error: prodErr } = await supabase
-        .from("products")
-        .insert([{
-          name: newStockIn.new_product_name.trim(),
-          category: finalCat,
-          stock: qty,
-          image_url: null
-        }])
-        .select()
-        .single();
+      const duplicateProd = products.find(
+        (p) => normalize(p.name) === normalize(trimmedNewName)
+      );
 
-      if (prodErr) return alert("สร้างอุปกรณ์ใหม่ไม่สำเร็จ: " + prodErr.message);
-      targetProductId = insertedProd.id;
-      targetProductName = insertedProd.name;
-      targetCategory = insertedProd.category;
+      if (duplicateProd) {
+        const confirmUseExisting = confirm(
+          `พบอุปกรณ์ชื่อ "${duplicateProd.name}" มีอยู่ในคลังแล้ว (คงเหลือเดิม: ${duplicateProd.stock} ชิ้น)\n\nระบบไม่อนุญาตให้สร้างชื่อซ้ำ ต้องการบวกจำนวนรับเข้า ${qty} ชิ้นลงในรายการเดิมแทนหรือไม่?`
+        );
+        if (!confirmUseExisting) return;
+
+        const { error: updateErr } = await supabase
+          .from("products")
+          .update({ stock: duplicateProd.stock + qty })
+          .eq("id", duplicateProd.id);
+
+        if (updateErr) return alert("อัปเดตสต็อกคลังไม่สำเร็จ: " + updateErr.message);
+        targetProductId = duplicateProd.id;
+        targetProductName = duplicateProd.name;
+        targetCategory = duplicateProd.category || "ทั่วไป";
+      } else {
+        const finalCat =
+          newStockIn.new_product_category === "__OTHER__"
+            ? newStockIn.custom_new_category.trim()
+            : newStockIn.new_product_category.trim();
+        if (!finalCat) return alert("กรุณาเลือกหรือระบุหมวดหมู่ของอุปกรณ์ใหม่");
+
+        const { data: insertedProd, error: prodErr } = await supabase
+          .from("products")
+          .insert([{
+            name: trimmedNewName,
+            category: finalCat,
+            stock: qty,
+            image_url: null
+          }])
+          .select()
+          .single();
+
+        if (prodErr) return alert("สร้างอุปกรณ์ใหม่ไม่สำเร็จ: " + prodErr.message);
+        targetProductId = insertedProd.id;
+        targetProductName = insertedProd.name;
+        targetCategory = insertedProd.category;
+      }
     } else {
       if (!newStockIn.product_id) return alert("กรุณาเลือกอุปกรณ์ที่รับเข้า");
       const existingProd = products.find(p => String(p.id) === String(newStockIn.product_id));
