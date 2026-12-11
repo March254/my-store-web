@@ -38,6 +38,7 @@ export default function AdminSettingsPage() {
     new_product_name: "",
     new_product_category: "",
     custom_new_category: "",
+    new_product_image_url: "",
     quantity: 1,
     unit_price: "",
     supplier: "",
@@ -137,7 +138,7 @@ export default function AdminSettingsPage() {
     if (data) setProducts(data);
   };
 
-const handleAddProduct = async (e) => {
+  const handleAddProduct = async (e) => {
     e.preventDefault();
     const trimmedName = newProduct.name.trim();
     if (!trimmedName) return alert("กรุณากรอกชื่ออุปกรณ์");
@@ -263,7 +264,7 @@ const handleAddProduct = async (e) => {
     if (data) setStockInRecords(data);
   };
 
-const handleAddStockIn = async (e) => {
+  const handleAddStockIn = async (e) => {
     e.preventDefault();
     const qty = parseInt(newStockIn.quantity);
     if (isNaN(qty) || qty <= 0) return alert("กรุณาระบุจำนวนรับเข้าที่ถูกต้อง (มากกว่า 0)");
@@ -271,6 +272,7 @@ const handleAddStockIn = async (e) => {
     let targetProductId = null;
     let targetProductName = "";
     let targetCategory = "ทั่วไป";
+    const trimmedImgUrl = (newStockIn.new_product_image_url || "").trim() || null;
 
     const normalize = (str) => str.trim().replace(/\s+/g, " ").toLowerCase();
 
@@ -288,9 +290,12 @@ const handleAddStockIn = async (e) => {
         );
         if (!confirmUseExisting) return;
 
+        const updatePayload = { stock: duplicateProd.stock + qty };
+        if (trimmedImgUrl) updatePayload.image_url = trimmedImgUrl;
+
         const { error: updateErr } = await supabase
           .from("products")
-          .update({ stock: duplicateProd.stock + qty })
+          .update(updatePayload)
           .eq("id", duplicateProd.id);
 
         if (updateErr) return alert("อัปเดตสต็อกคลังไม่สำเร็จ: " + updateErr.message);
@@ -310,7 +315,7 @@ const handleAddStockIn = async (e) => {
             name: trimmedNewName,
             category: finalCat,
             stock: qty,
-            image_url: null
+            image_url: trimmedImgUrl
           }])
           .select()
           .single();
@@ -357,6 +362,7 @@ const handleAddStockIn = async (e) => {
       new_product_name: "",
       new_product_category: "",
       custom_new_category: "",
+      new_product_image_url: "",
       quantity: 1,
       unit_price: "",
       supplier: "",
@@ -1152,72 +1158,6 @@ const handleAddStockIn = async (e) => {
         {/* ==================== TAB 2: ข้อมูลการรับเข้าอุปกรณ์ใหม่ ==================== */}
         {activeTab === "stock_in" && (
           <div className="space-y-8">
-            {/* ฟอร์มเพิ่มอุปกรณ์ใหม่เข้าระบบ (ย้ายมาจากแท็บข้อมูลอุปกรณ์) */}
-            <form onSubmit={handleAddProduct} className="bg-white p-6 rounded-[2rem] border border-blue-100 shadow-sm">
-              <h2 className="text-sm font-black uppercase text-blue-600 mb-4">+ เพิ่มอุปกรณ์ใหม่เข้าระบบ</h2>
-              <div className="grid grid-cols-1 md:grid-cols-4 gap-3">
-                <div className="flex flex-col gap-2">
-                  <select
-                    value={newProduct.category}
-                    onChange={(e) => setNewProduct({ ...newProduct, category: e.target.value })}
-                    className="p-3.5 bg-slate-50 border border-slate-200 rounded-xl text-xs font-bold outline-none focus:border-blue-500"
-                    required
-                  >
-                    <option value="">-- เลือกหมวดหมู่ * --</option>
-                    {existingCategories.map((cat) => (
-                      <option key={cat} value={cat}>
-                        {cat}
-                      </option>
-                    ))}
-                    <option value="__OTHER__">+ อื่นๆ (พิมพ์เพิ่มเอง)</option>
-                  </select>
-
-                  {newProduct.category === "__OTHER__" && (
-                    <input
-                      type="text"
-                      placeholder="ระบุชื่อหมวดหมู่ใหม่ *"
-                      value={newProduct.customCategory}
-                      onChange={(e) => setNewProduct({ ...newProduct, customCategory: e.target.value })}
-                      className="p-3 bg-blue-50/60 border border-blue-300 rounded-xl text-xs font-bold outline-none focus:border-blue-600"
-                      required
-                    />
-                  )}
-                </div>
-
-                <input
-                  type="text"
-                  placeholder="ชื่ออุปกรณ์ *"
-                  value={newProduct.name}
-                  onChange={(e) => setNewProduct({ ...newProduct, name: e.target.value })}
-                  className="p-3.5 bg-slate-50 border border-slate-200 rounded-xl text-xs font-bold outline-none focus:border-blue-500 h-fit"
-                  required
-                />
-
-                <input
-                  type="number"
-                  min="0"
-                  placeholder="จำนวนสต็อก"
-                  value={newProduct.stock}
-                  onChange={(e) => setNewProduct({ ...newProduct, stock: e.target.value })}
-                  className="p-3.5 bg-slate-50 border border-slate-200 rounded-xl text-xs font-bold outline-none focus:border-blue-500 h-fit"
-                />
-
-                <input
-                  type="text"
-                  placeholder="ลิงก์รูปภาพ URL (ถ้ามี)"
-                  value={newProduct.image_url}
-                  onChange={(e) => setNewProduct({ ...newProduct, image_url: e.target.value })}
-                  className="p-3.5 bg-slate-50 border border-slate-200 rounded-xl text-xs font-bold outline-none focus:border-blue-500 h-fit"
-                />
-              </div>
-              <button
-                type="submit"
-                className="mt-4 bg-emerald-600 hover:bg-emerald-700 text-white px-6 py-3 rounded-xl text-xs font-black uppercase shadow-md active:scale-95 transition-all"
-              >
-                บันทึกเพิ่มอุปกรณ์
-              </button>
-            </form>
-
             {/* ฟอร์มบันทึกข้อมูลการรับเข้า */}
             <form onSubmit={handleAddStockIn} className="bg-white p-6 rounded-[2rem] border border-emerald-100 shadow-sm">
               <div className="mb-4">
@@ -1275,7 +1215,7 @@ const handleAddStockIn = async (e) => {
 
               {/* กรณีเลือกเพิ่มอุปกรณ์ชิ้นใหม่ */}
               {newStockIn.product_id === "__NEW__" && (
-                <div className="grid grid-cols-1 md:grid-cols-3 gap-3 p-4 mb-3 bg-emerald-50/60 rounded-2xl border border-emerald-200">
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-3 p-4 mb-3 bg-emerald-50/60 rounded-2xl border border-emerald-200">
                   <div>
                     <label className="block text-[10px] font-black text-emerald-800 uppercase mb-1">หมวดหมู่อุปกรณ์ใหม่ *</label>
                     <select
@@ -1306,7 +1246,7 @@ const handleAddStockIn = async (e) => {
                     </div>
                   )}
 
-                  <div className={newStockIn.new_product_category === "__OTHER__" ? "" : "md:col-span-2"}>
+                  <div>
                     <label className="block text-[10px] font-black text-emerald-800 uppercase mb-1">ชื่ออุปกรณ์ใหม่ *</label>
                     <input
                       type="text"
@@ -1315,6 +1255,17 @@ const handleAddStockIn = async (e) => {
                       onChange={(e) => setNewStockIn({ ...newStockIn, new_product_name: e.target.value })}
                       className="w-full p-2.5 bg-white border border-emerald-200 rounded-xl text-xs font-bold outline-none"
                       required
+                    />
+                  </div>
+
+                  <div className={newStockIn.new_product_category === "__OTHER__" ? "md:col-span-2" : ""}>
+                    <label className="block text-[10px] font-black text-emerald-800 uppercase mb-1">ลิงก์รูปภาพ URL (ถ้ามี)</label>
+                    <input
+                      type="text"
+                      placeholder="https://... (ลิงก์รูปอุปกรณ์)"
+                      value={newStockIn.new_product_image_url}
+                      onChange={(e) => setNewStockIn({ ...newStockIn, new_product_image_url: e.target.value })}
+                      className="w-full p-2.5 bg-white border border-emerald-200 rounded-xl text-xs font-bold outline-none"
                     />
                   </div>
                 </div>
@@ -1333,7 +1284,7 @@ const handleAddStockIn = async (e) => {
                   />
                 </div>
                 <div>
-                  <label className="block text-[10px] font-black text-slate-500 uppercase mb-1">ผู้จำหน่าย / แหล่งที่มา</label>
+                  <label className="block text-[10px] font-black text-slate-500 uppercase mb-1">ผู้จำหน่าย / ผู้บริจาค</label>
                   <input
                     type="text"
                     placeholder="ชื่อร้านค้า / บริษัท / โครงการ"
